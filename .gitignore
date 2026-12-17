@@ -1,0 +1,22 @@
+# Fichiers de build PyInstaller
+build/
+dist/
+*.spec
+
+# Logs
+*.log
+
+# Fichiers temporaires
+*.tmp
+__pycache__/
+*.pyc
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
