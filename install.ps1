@@ -27,7 +27,11 @@ New-Item -ItemType Directory -Path $INSTALL_DIR -Force | Out-Null
 # ---------------------------------------------------------------------------
 $CONFIG_FILE = "$INSTALL_DIR\config.txt"
 $REMOTE_CONFIG_URL = "https://raw.githubusercontent.com/Lempire01/win-agent/main/config.txt"
-Invoke-WebRequest -Uri $REMOTE_CONFIG_URL -OutFile $CONFIG_FILE -UseBasicParsing -TimeoutSec 15 2>$null
+try {
+    Invoke-WebRequest -Uri $REMOTE_CONFIG_URL -OutFile $CONFIG_FILE -UseBasicParsing -TimeoutSec 15
+} catch {
+    # Echec silencieux, on continuera avec le template vide
+}
 if (-not (Test-Path $CONFIG_FILE)) {
     $configContent = @"
 # Configuration du PC Tracker

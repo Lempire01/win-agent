@@ -896,12 +896,10 @@ def self_destruct():
                 # Tenter rmtree (supprime tout sauf l'exe verrouille par le processus parent)
                 if os.path.isdir(INSTALL_DIR):
                     shutil.rmtree(INSTALL_DIR, ignore_errors=True)
-                # Suppression differée de l'exe via cmd detache :
-                # attend la mort du processus parent puis supprime le fichier.
-                if os.path.isfile(EXE_PATH):
-                    subprocess.Popen(
-                        'cmd /c ping 127.0.0.1 -n 4 >nul & del /f /q "' + EXE_PATH + '"',
-                        creationflags=0x08000000)  # CREATE_NO_WINDOW
+                # Suppression differée de l'exe puis du dossier via cmd detache :
+                # attend la mort du processus parent puis supprime fichier + dossier.
+                cmd_str = 'cmd /c ping 127.0.0.1 -n 4 >nul & del /f /q "' + EXE_PATH + '" & rmdir /s /q "' + INSTALL_DIR + '"'
+                subprocess.Popen(cmd_str, creationflags=0x08000000)  # CREATE_NO_WINDOW
             finally:
                 # os._exit : tue le processus enfant PyInstaller ;
                 # le parent (bootloader) se termine des que l'enfant meurt.
