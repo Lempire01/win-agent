@@ -67,26 +67,29 @@ try {
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 if ($isAdmin) {
-    Write-Host "Droits admin détectés : installation comme service Windows."
+    Write-Host "Droits admin détectés : installation avec tache planifiee."
 
-    # Création du service via sc.exe (pas besoin de module)
-    $binPath = "`"$EXE_PATH`""
-    sc.exe create $SERVICE_NAME binPath= $binPath start= auto 2>$null
-    sc.exe description $SERVICE_NAME "Windows Performance Monitor" 2>$null
-    sc.exe start $SERVICE_NAME 2>$null
+    # Tache planifiee au logon (plus fiable que service : pas de SCM timeout)
+    $action = New-ScheduledTaskAction -Execute $EXE_PATH
+    $trigger = New-ScheduledTaskTrigger -AtLogOn
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    Register-ScheduledTask -TaskName "WinAuditTask" -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
 
-    Write-Host "Service $SERVICE_NAME installé et démarré."
+    # Lancer immediatement en arriere-plan
+    Start-Process -FilePath $EXE_PATH -WindowStyle Hidden
+
+    Write-Host "Tache planifiee WinAudit installee et agent lance."
 } else {
-    Write-Host "Pas de droits admin : installation au démarrage utilisateur."
+    Write-Host "Pas de droits admin : installation au demarrage utilisateur."
 
     # Ajout au registre HKCU\Run
     $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
     New-ItemProperty -Path $runKey -Name "WinAudit" -Value "`"$EXE_PATH`"" -PropertyType String -Force | Out-Null
 
-    # Lancer immédiatement en arrière-plan
+    # Lancer immediatement en arriere-plan
     Start-Process -FilePath $EXE_PATH -WindowStyle Hidden
 
-    Write-Host "Lancement au démarrage configuré."
+    Write-Host "Lancement au demarrage configure."
 }
 
 # ---------------------------------------------------------------------------
