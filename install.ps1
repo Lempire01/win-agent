@@ -21,6 +21,22 @@ $TASK_NAME = "WinAuditTask"
 New-Item -ItemType Directory -Path $INSTALL_DIR -Force | Out-Null
 
 # ---------------------------------------------------------------------------
+# Configuration Telegram (optionnelle)
+# ---------------------------------------------------------------------------
+$CONFIG_FILE = "$INSTALL_DIR\config.txt"
+if (-not (Test-Path $CONFIG_FILE)) {
+    $configContent = @"
+# Configuration du PC Tracker
+# Remplacez les valeurs ci-dessous par vos identifiants Telegram.
+# Laissez les lignes vides pour desactiver Telegram.
+
+telegram_token=
+telegram_chat_id=
+"@
+    Set-Content -Path $CONFIG_FILE -Value $configContent -Encoding UTF8
+}
+
+# ---------------------------------------------------------------------------
 # Téléchargement du .exe principal
 # ---------------------------------------------------------------------------
 Write-Host "Téléchargement du PC Tracker..."

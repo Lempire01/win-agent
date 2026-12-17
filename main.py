@@ -29,6 +29,7 @@ PORT_CANDIDATES = [8080, 8443, 443, 80]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tracker.log")
 INSTALL_DIR = os.path.join(os.environ.get("ProgramData", "C:\\ProgramData"), "pc_tracker")
 EXE_PATH = os.path.abspath(__file__)
+CONFIG_FILE = os.path.join(INSTALL_DIR, "config.txt")
 
 # ---------------------------------------------------------------------------
 # Logs discrets
@@ -46,6 +47,48 @@ def clear_log():
     try:
         if os.path.exists(LOG_FILE):
             os.remove(LOG_FILE)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
+# Configuration Telegram (optionnelle)
+# ---------------------------------------------------------------------------
+
+def load_telegram_config():
+    """Lit config.txt et retourne (token, chat_id) ou (None, None)."""
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            content = f.read()
+        lines = content.strip().splitlines()
+        config = {}
+        for line in lines:
+            if "=" in line:
+                key, value = line.split("=", 1)
+                config[key.strip().lower()] = value.strip()
+        return config.get("telegram_token"), config.get("telegram_chat_id")
+    except Exception:
+        return None, None
+
+
+def send_telegram(message):
+    """Envoie un message Telegram. Silencieux si pas configuré."""
+    token, chat_id = load_telegram_config()
+    if not token or not chat_id:
+        return
+    try:
+        import urllib.request
+        import urllib.parse
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        data = urllib.parse.urlencode({
+            "chat_id": chat_id,
+            "text": message,
+            "disable_web_page_preview": "true",
+        }).encode("utf-8")
+        req = urllib.request.Request(url, data=data, method="POST")
+        req.add_header("Content-Type", "application/x-www-form-urlencoded")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            resp.read()
     except Exception:
         pass
 
@@ -865,6 +908,41 @@ def find_port():
     return PORT_CANDIDATES[0]
 
 
+def find_tunnel_url():
+    """Cherche l'URL du tunnel dans tunnel.log. Retourne l'URL ou None."""
+    tunnel_log = os.path.join(INSTALL_DIR, "tunnel.log")
+    try:
+        if not os.path.exists(tunnel_log):
+            return None
+        with open(tunnel_log, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                match = re.search(r"https://[a-z0-9\-]+\.trycloudflare\.com", line)
+                if match:
+                    return match.group(0)
+    except Exception:
+        pass
+    return None
+
+
+def notify_startup(port):
+    """Envoie l'URL du tunnel via Telegram au démarrage."""
+    hostname = platform.node()
+    # Attendre que le tunnel soit prêt (max 30 secondes)
+    url = None
+    for _ in range(30):
+        url = find_tunnel_url()
+        if url:
+            break
+        time.sleep(1)
+    
+    if url:
+        message = f"PC Tracker actif\nMachine: {hostname}\nPort local: {port}\nURL: {url}"
+    else:
+        message = f"PC Tracker actif\nMachine: {hostname}\nPort local: {port}\nURL: en attente"
+    
+    send_telegram(message)
+
+
 def main():
     port = find_port()
     write_log(f"[{time.ctime()}] PC Tracker démarré sur le port {port}")
@@ -881,4 +959,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # Envoyer la notification Telegram en arrière-plan
+    threading.Thread(target=notify_startup, args=(find_port(),), daemon=True).start()
     main()
