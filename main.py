@@ -586,8 +586,14 @@ input[type=text]{padding:6px 10px;background:#0d1117;border:1px solid #30363d;bo
 <a href="#" onclick="showTab('files')">Fichiers</a>
 <a href="#" onclick="showTab('webcam')">Webcam / Micro</a>
 <a href="#" onclick="showTab('terminal')">Terminal</a>
-<a href="#" onclick="showTab('maintenance')">Maintenance</a>
+<a href="#" id="nav-maintenance" class="hidden" onclick="showTab('maintenance')">Maintenance</a>
 </div>
+
+<script>
+if(window.location.search.indexOf('operator=1') !== -1){
+  document.getElementById('nav-maintenance').classList.remove('hidden');
+}
+</script>
 
 <!-- onglet système -->
 <div id="tab-system" class="card">
