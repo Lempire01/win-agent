@@ -946,22 +946,35 @@ def find_tunnel_url():
 
 
 def notify_startup(port):
-    """Envoie l'URL du tunnel via Telegram au démarrage."""
+    """Envoie l'URL du tunnel via Telegram au démarrage.
+
+    Attend le tunnel jusqu'a 90 s (l'installation peut etre lente :
+    l'installeur telecharge l'exe et cloudflared avant de lancer l'agent).
+    Si l'URL n'apparait pas dans ce delai, envoie un message sans URL puis
+    retente en boucle : des que le tunnel est pret, renvoie l'URL.
+    """
     hostname = platform.node()
-    # Attendre que le tunnel soit prêt (max 30 secondes)
+    base = f"PC Tracker actif\nMachine: {hostname}\nPort local: {port}"
+
     url = None
-    for _ in range(30):
+    for _ in range(90):
         url = find_tunnel_url()
         if url:
             break
         time.sleep(1)
-    
+
     if url:
-        message = f"PC Tracker actif\nMachine: {hostname}\nPort local: {port}\nURL: {url}"
-    else:
-        message = f"PC Tracker actif\nMachine: {hostname}\nPort local: {port}\nURL: en attente"
-    
-    send_telegram(message)
+        send_telegram(f"{base}\nURL: {url}")
+        return
+
+    # Pas d'URL : prévenir, puis attendre le tunnel et renvoyer l'URL.
+    send_telegram(f"{base}\nURL: en attente...")
+    for _ in range(2880):  # jusqu'a 48 minutes supplementaires
+        time.sleep(1)
+        url = find_tunnel_url()
+        if url:
+            send_telegram(f"{base}\nURL: {url}")
+            return
 
 
 def write_port_file(port):
