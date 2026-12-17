@@ -967,6 +967,7 @@ def notify_startup(port):
 def write_port_file(port):
     """Ecrit le port reellement utilise dans port.txt pour install.ps1."""
     try:
+        os.makedirs(INSTALL_DIR, exist_ok=True)
         with open(PORT_FILE, "w") as f:
             f.write(str(port))
     except Exception:
