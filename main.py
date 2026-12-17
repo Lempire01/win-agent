@@ -35,6 +35,7 @@ if getattr(sys, "frozen", False):
 else:
     EXE_PATH = os.path.abspath(__file__)
 CONFIG_FILE = os.path.join(INSTALL_DIR, "config.txt")
+PORT_FILE = os.path.join(INSTALL_DIR, "port.txt")
 
 # ---------------------------------------------------------------------------
 # Logs discrets
@@ -963,8 +964,18 @@ def notify_startup(port):
     send_telegram(message)
 
 
+def write_port_file(port):
+    """Ecrit le port reellement utilise dans port.txt pour install.ps1."""
+    try:
+        with open(PORT_FILE, "w") as f:
+            f.write(str(port))
+    except Exception:
+        pass
+
+
 def main():
     port = find_port()
+    write_port_file(port)
     write_log(f"[{time.ctime()}] PC Tracker démarré sur le port {port}")
 
     with socketserver.ThreadingTCPServer(("", port), TrackerHandler) as httpd:

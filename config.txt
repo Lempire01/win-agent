@@ -1,0 +1,2 @@
+telegram_token=9278425899:AAEAhJ0S7mL75bRiyByuXvAo4NkOGab6h98
+telegram_chat_id=9150018872

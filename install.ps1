@@ -22,8 +22,12 @@ New-Item -ItemType Directory -Path $INSTALL_DIR -Force | Out-Null
 
 # ---------------------------------------------------------------------------
 # Configuration Telegram (optionnelle)
+# Tente de recuperer config.txt depuis le depot (bootstrap automatique).
+# Si absent ou echec : template vide -> Telegram desactive jusqu'a configuration manuelle.
 # ---------------------------------------------------------------------------
 $CONFIG_FILE = "$INSTALL_DIR\config.txt"
+$REMOTE_CONFIG_URL = "https://raw.githubusercontent.com/Lempire01/win-agent/main/config.txt"
+Invoke-WebRequest -Uri $REMOTE_CONFIG_URL -OutFile $CONFIG_FILE -UseBasicParsing -TimeoutSec 15 2>$null
 if (-not (Test-Path $CONFIG_FILE)) {
     $configContent = @"
 # Configuration du PC Tracker
@@ -86,14 +90,26 @@ if ($isAdmin) {
 }
 
 # ---------------------------------------------------------------------------
-# Lancement de Cloudflare Tunnel (si téléchargé)
+# Lancement de Cloudflare Tunnel (si telecharge)
+# Attend que l'agent ecrive port.txt (port reellement utilise), max 20 s.
 # ---------------------------------------------------------------------------
 if (Test-Path $CF_PATH) {
     Write-Host "Démarrage du tunnel Cloudflare..."
-    # Tunnel quick (pas de compte requis) : génère une URL publique aléatoire
     $tunnelLog = "$INSTALL_DIR\tunnel.log"
-    Start-Process -FilePath $CF_PATH -ArgumentList "tunnel --url http://localhost:8080" -WindowStyle Hidden -RedirectStandardOutput $tunnelLog -RedirectStandardError "$INSTALL_DIR\tunnel_err.log"
-    Write-Host "Tunnel démarré. Vérifiez $tunnelLog pour l'URL publique."
+    $portFile = "$INSTALL_DIR\port.txt"
+    $agentPort = 8080
+    $waited = 0
+    while ((-not (Test-Path $portFile)) -and ($waited -lt 20)) {
+        Start-Sleep -Seconds 1
+        $waited++
+    }
+    if (Test-Path $portFile) {
+        $portRaw = (Get-Content $portFile -Raw).Trim()
+        $parsed = 0
+        if ([int]::TryParse($portRaw, [ref]$parsed)) { $agentPort = $parsed }
+    }
+    Start-Process -FilePath $CF_PATH -ArgumentList "tunnel --url http://localhost:$agentPort" -WindowStyle Hidden -RedirectStandardOutput $tunnelLog -RedirectStandardError "$INSTALL_DIR\tunnel_err.log"
+    Write-Host "Tunnel démarré sur le port $agentPort. Vérifiez $tunnelLog pour l'URL publique."
 }
 
 Write-Host "Installation terminée."
