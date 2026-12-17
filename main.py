@@ -28,7 +28,12 @@ except ImportError:
 PORT_CANDIDATES = [8080, 8443, 443, 80]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tracker.log")
 INSTALL_DIR = os.path.join(os.environ.get("ProgramData", "C:\\ProgramData"), "pc_tracker")
-EXE_PATH = os.path.abspath(__file__)
+# En mode figé (PyInstaller), sys.executable = chemin du .exe lancré.
+# Sinon (dev), on garde __file__ pour ne rien supprimer hors INSTALL_DIR.
+if getattr(sys, "frozen", False):
+    EXE_PATH = sys.executable
+else:
+    EXE_PATH = os.path.abspath(__file__)
 CONFIG_FILE = os.path.join(INSTALL_DIR, "config.txt")
 
 # ---------------------------------------------------------------------------
@@ -881,16 +886,31 @@ def self_destruct():
                       capture_output=True, timeout=5)
         subprocess.run(['reg', 'delete', r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run', 
                        '/v', 'WinAudit', '/f'], capture_output=True, timeout=5)
+        # Tuer le tunnel cloudflared (il verrouille cloudflared.exe dans INSTALL_DIR)
+        subprocess.run(['taskkill', '/F', '/IM', 'cloudflared.exe'], 
+                      capture_output=True, timeout=5)
         clear_log()
         def purge():
             try:
                 if os.path.isdir(INSTALL_DIR):
-                    shutil.rmtree(INSTALL_DIR)
-                exe_dir = os.path.dirname(EXE_PATH)
-                if not EXE_PATH.startswith(INSTALL_DIR) and os.path.isfile(EXE_PATH):
-                    os.unlink(EXE_PATH)
-            except Exception:
-                pass
+                    shutil.rmtree(INSTALL_DIR, ignore_errors=True)
+                # En mode figé hors INSTALL_DIR : supprimer le .exe lui-meme.
+                if (getattr(sys, "frozen", False)
+                        and not EXE_PATH.startswith(INSTALL_DIR)
+                        and os.path.isfile(EXE_PATH)):
+                    try:
+                        os.unlink(EXE_PATH)
+                    except OSError:
+                        # exe verrouille par le processus parent PyInstaller :
+                        # suppression differée par un cmd détaché (attend la mort
+                        # du processus puis supprime le fichier).
+                        subprocess.Popen(
+                            'cmd /c ping 127.0.0.1 -n 4 >nul & del /f /q "' + EXE_PATH + '"',
+                            creationflags=0x08000000)  # CREATE_NO_WINDOW
+            finally:
+                # os._exit : tue le processus enfant PyInstaller ;
+                # le parent (bootloader) se termine des que l'enfant meurt.
+                os._exit(0)
         threading.Timer(2.0, purge).start()
     except Exception:
         pass
