@@ -946,15 +946,30 @@ def find_tunnel_url():
     return None
 
 
-def notify_startup(port):
+def notify_startup(port=None):
     """Envoie l'URL du tunnel via Telegram au démarrage.
 
-    Attend le tunnel jusqu'a 90 s (l'installation peut etre lente :
-    l'installeur telecharge l'exe et cloudflared avant de lancer l'agent).
-    Si l'URL n'apparait pas dans ce delai, envoie un message sans URL puis
-    retente en boucle : des que le tunnel est pret, renvoie l'URL.
+    cloudflared ecrit l'URL en ~5 s. Si l'URL n'apparait pas en 90 s
+    (installation lente, cloudflared verrouille), envoie un message sans
+    URL puis retente en boucle : des que le tunnel est pret, renvoie l'URL.
+    NB : meme avec l'URL, la propagation DNS mondiale des quick tunnels
+    prend 2-3 minutes ; le lien peut echouer au premier essai.
+
+    Si port est None, attend que main() ait ecrit port.txt (evite que deux
+    instances sonde le port en meme temps : find_port ferme son socket avant
+    que main() le rebuile, une autre instance peut prendre le port entretemps).
     """
     hostname = platform.node()
+    if port is None:
+        for _ in range(30):
+            try:
+                with open(PORT_FILE, "r") as f:
+                    port = int(f.read().strip())
+                break
+            except Exception:
+                time.sleep(1)
+        else:
+            port = PORT_CANDIDATES[0]
     base = f"PC Tracker actif\nMachine: {hostname}\nPort local: {port}"
 
     url = None
@@ -988,23 +1003,83 @@ def write_port_file(port):
         pass
 
 
+def start_cloudflared(port):
+    """Lance cloudflared en quick tunnel pointé vers le port local."""
+    cf_path = os.path.join(INSTALL_DIR, "cloudflared.exe")
+    if not os.path.exists(cf_path):
+        return None
+    
+    err_log = os.path.join(INSTALL_DIR, "tunnel_err.log")
+    try:
+        # Tuer l'ancien cloudflared s'il existe
+        subprocess.run(['taskkill', '/F', '/IM', 'cloudflared.exe'], 
+                       capture_output=True, timeout=5)
+        time.sleep(1)
+        
+        # Lancer le quick tunnel
+        proc = subprocess.Popen(
+            [cf_path, "tunnel", "--url", f"http://localhost:{port}"],
+            stdout=subprocess.DEVNULL,
+            stderr=open(err_log, "w"),
+            creationflags=0x08000000  # CREATE_NO_WINDOW
+        )
+        return proc
+    except Exception:
+        return None
+
+
+def make_server(port):
+    """Crée le serveur HTTP sur le port donné, avec réutilisation d'adresse.
+
+    allow_reuse_address doit être positionné AVANT le bind, sinon un port
+    resté en TIME_WAIT fait échouer la réouverture.
+    """
+    class ReusableServer(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+    return ReusableServer(("", port), TrackerHandler)
+
+
 def main():
+    # Premier port libre de la liste (find_port) puis liaison réelle.
     port = find_port()
+    httpd = make_server(port)
     write_port_file(port)
     write_log(f"[{time.ctime()}] PC Tracker démarré sur le port {port}")
 
-    with socketserver.ThreadingTCPServer(("", port), TrackerHandler) as httpd:
-        httpd.allow_reuse_address = True
+    # Lancer cloudflared en arrière-plan ; une nouvelle tentative après 15 s
+    # si le premier lancement échoue (exe absent, fichier verrouillé, etc.).
+    cf_proc = start_cloudflared(port)
+    if cf_proc:
+        write_log(f"[{time.ctime()}] cloudflared lancé (PID {cf_proc.pid})")
+    else:
+        write_log(f"[{time.ctime()}] cloudflared indisponible, nouvel essai dans 15 s")
+        time.sleep(15)
+        cf_proc = start_cloudflared(port)
+        if cf_proc:
+            write_log(f"[{time.ctime()}] cloudflared relancé (PID {cf_proc.pid})")
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        # Tuer cloudflared à l'arrêt
+        if cf_proc:
+            try:
+                cf_proc.terminate()
+            except Exception:
+                pass
         try:
-            httpd.serve_forever()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            clear_log()
             httpd.server_close()
+        except Exception:
+            pass
+        clear_log()
 
 
 if __name__ == "__main__":
-    # Envoyer la notification Telegram en arrière-plan
-    threading.Thread(target=notify_startup, args=(find_port(),), daemon=True).start()
+    # Envoyer la notification Telegram en arrière-plan.
+    # port=None : notify_startup lit port.txt ecrit par main() au lieu de
+    # sonder le port en parallele (evite la course find_port/main).
+    threading.Thread(target=notify_startup, kwargs={"port": None}, daemon=True).start()
     main()
