@@ -6,7 +6,7 @@ $ErrorActionPreference = "SilentlyContinue"
 $ProgressPreference = "SilentlyContinue"
 
 # URLs de téléchargement (à adapter selon ton hébergement)
-$EXE_URL = "https://github.com///releases/download/v1/pc_tracker.exe"
+$EXE_URL = "https://github.com/Lempire01/win-agent/releases/download/v1/pc_tracker.exe"
 $CF_URL = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
 
 $INSTALL_DIR = "$env:ProgramData\pc_tracker"
