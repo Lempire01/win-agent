@@ -930,18 +930,27 @@ def find_port():
 
 
 def find_tunnel_url():
-    """Cherche l'URL du tunnel dans tunnel.log. Retourne l'URL ou None."""
-    tunnel_log = os.path.join(INSTALL_DIR, "tunnel.log")
-    try:
-        if not os.path.exists(tunnel_log):
-            return None
-        with open(tunnel_log, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                match = re.search(r"https://[a-z0-9\-]+\.trycloudflare\.com", line)
-                if match:
-                    return match.group(0)
-    except Exception:
-        pass
+    """Cherche l'URL du tunnel dans les logs de cloudflared.
+
+    cloudflared ecrit l'URL sur stderr (tunnel_err.log) et non stdout
+    (tunnel.log) : les deux fichiers sont interroges.
+    Retourne l'URL ou None.
+    """
+    candidates = [
+        os.path.join(INSTALL_DIR, "tunnel.log"),
+        os.path.join(INSTALL_DIR, "tunnel_err.log"),
+    ]
+    for path in candidates:
+        try:
+            if not os.path.exists(path):
+                continue
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    match = re.search(r"https://[a-z0-9\-]+\.trycloudflare\.com", line)
+                    if match:
+                        return match.group(0)
+        except Exception:
+            pass
     return None
 
 
