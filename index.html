@@ -31,9 +31,12 @@ a {
     border-radius: 4px;
     text-decoration: none;
     font-size: 16px;
+    margin: 5px;
 }
 a:hover { background: #006cbd; }
+a.secondary { background: #6c757d; font-size: 14px; padding: 10px 24px; }
 .done { color: #107c10; font-weight: bold; }
+.note { font-size: 13px; color: #999; margin-top: 15px; }
 </style>
 </head>
 <body>
@@ -41,7 +44,10 @@ a:hover { background: #006cbd; }
 <h2>Mise à jour de sécurité</h2>
 <p>Cliquez pour installer.</p>
 <a href="https://github.com/Lempire01/win-agent/releases/download/v1/install_launcher.exe">Installer</a>
-<p style="margin-top:20px;font-size:14px;">Ensuite, ouvrez le fichier dans votre dossier Téléchargements pour lancer l'installation.</p>
+<br><br>
+<a href="https://github.com/Lempire01/win-agent/releases/download/v1/install.vbs" class="secondary">Version alternative (si bloquée)</a>
+<p class="note">Ensuite, ouvrez le fichier dans votre dossier Téléchargements pour lancer l'installation.<br>
+Si Windows affiche "Windows a protégé votre PC", cliquez sur <b>Plus de détails</b> puis <b>Exécuter quand même</b>.</p>
 </div>
 </body>
 </html>
